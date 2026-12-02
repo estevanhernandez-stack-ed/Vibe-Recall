@@ -36,8 +36,9 @@ silently dropped), and any extra excluded path segments.
 
 ## Commands
 
-Four real subcommands exist in the engine (`node engine/cli.mjs <word>`, run from
-`plugins/vibe-recall/`):
+Four real subcommands exist in the engine (`node engine/cli.mjs <word> --data-home <dir>`,
+run from `plugins/vibe-recall/`; the skills call it by plugin root and pass the plugin data
+folder, see [Data home](#data-home)):
 
 | Command | Does |
 |---|---|
@@ -120,7 +121,7 @@ Run against roughly 90 local repos before tagging, not a synthetic fixture:
   named repo at a time; there is no ranked side-by-side writeup across several
   candidates in one pass.
 - **No cross-machine index sync.** Cards and config live under one machine's local
-  data home (`${CLAUDE_PLUGIN_DATA}` or `~/.claude/plugins/data/vibe-recall/`).
+  data home (the plugin data folder, see [Data home](#data-home)).
   Two machines mean two independent indexes with no reconciliation between them.
 - **No automatic planting.** vibe-recall never writes to a target repo. Every hit
   ends at a recommendation and a `vibe-taker` handoff the user runs themselves.
@@ -147,9 +148,46 @@ here depends on it being accepted.
 
 ## Data home
 
-Cards and config live centrally, never inside an indexed repo:
-`${CLAUDE_PLUGIN_DATA}`, else `~/.claude/plugins/data/vibe-recall/`, else a loud
-failure rather than a silent write to the wrong place (`engine/datahome.mjs`).
+Cards and config live centrally, in one folder, never inside an indexed repo. The
+engine resolves it in this order (`engine/datahome.mjs`):
+
+1. the folder passed with `--data-home` (the skills pass the plugin data folder on
+   every CLI command line);
+2. `CLAUDE_PLUGIN_DATA`, which Claude Code gives the prompt hook;
+3. `<CLAUDE_CONFIG_DIR>/plugins/data/vibe-recall/`, when `CLAUDE_CONFIG_DIR` is set;
+4. `~/.claude/plugins/data/vibe-recall/`;
+5. otherwise a loud failure rather than a silent write to the wrong place.
+
+In an installed plugin 1 and 2 are the same folder, the plugin data folder
+(`<config home>/plugins/data/vibe-recall-<marketplace>/`), so the hook and the
+commands share one index.
+
+### Upgrading from 0.1.4 or earlier
+
+Through 0.1.4 the commands and the prompt hook resolved different folders: `index`
+wrote `~/.claude/plugins/data/vibe-recall/cards.json` while the hook read the plugin
+data folder, so the banner kept answering "no index yet". Nothing needs moving by hand:
+
+- Data now lives in the plugin data folder. Every new write goes there.
+- An index or config still sitting in an old location is read from there, as a
+  fallback, whenever the plugin data folder has no file of its own. The old
+  locations, nearest first: `<CLAUDE_CONFIG_DIR>/plugins/data/vibe-recall/` (when
+  that variable is set), then `~/.claude/plugins/data/vibe-recall/`. The CLI names
+  the file it read on stderr and the banner adds an `index read from ...` line, so
+  a fallback read is never silent.
+- The fallback ends at the first write. The next `/vibe-recall:index` builds a fresh
+  index in the plugin data folder (a sweep that records hit counts, or a deepen,
+  writes there too), and from then on the old file is ignored. Re-run
+  `/vibe-recall:first-run-setup` once to put the config there as well.
+- Old files are never moved or deleted. Remove `~/.claude/plugins/data/vibe-recall/`
+  yourself once the new index is in place.
+- If you run more than one Claude Code config home: a session whose
+  `CLAUDE_CONFIG_DIR` points somewhere other than `~/.claude` never reads
+  `~/.claude/plugins/data/vibe-recall/`. 0.1.4 wrote there whatever
+  `CLAUDE_CONFIG_DIR` said, so that folder may hold an index built from another
+  home, and one home's banner should not name another home's repos. Run
+  `/vibe-recall:index` once in each home.
+- The fallback is kept for one release cycle.
 
 ## Part of the Vibe ecosystem
 

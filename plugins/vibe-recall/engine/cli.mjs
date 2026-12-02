@@ -2,13 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadConfig, depsPresent } from './config.mjs';
+import { loadConfig, locateConfig, depsPresent } from './config.mjs';
+import { resolveDataHome, EXPLICIT_DATA_HOME } from './datahome.mjs';
 import { enumerateLocal, collapseDuplicates, normalizeRemote } from './corpus.mjs';
 import { remoteOnly } from './remote.mjs';
 import { buildShallowCard } from './cards.mjs';
 import { rank } from './match.mjs';
 import { deepenQueue } from './queue.mjs';
-import { saveCards, readCards, bumpHits } from './store.mjs';
+import { saveCards, readCardsFrom, bumpHits } from './store.mjs';
 // Aliased, not imported bare as `banner`: the commands object below has its
 // own `banner()` method. Object-literal method shorthand doesn't self-bind
 // its own name (unlike a named function expression), so `banner` unaliased
@@ -20,7 +21,24 @@ import { saveCards, readCards, bumpHits } from './store.mjs';
 // runtime. Aliasing removes the trap rather than relying on remembering it.
 import { banner as renderBanner } from './banner.mjs';
 
-const [cmd, ...rest] = process.argv.slice(2);
+// --data-home <dir> (or --data-home=<dir>) names the data folder explicitly.
+// The skills pass it on every command line: Claude Code gives
+// CLAUDE_PLUGIN_DATA to the hook but not to a command run through the agent's
+// shell tool, so without it this CLI and the hook resolved different folders
+// (see EXPLICIT_DATA_HOME in datahome.mjs). It is lifted out of argv here,
+// wherever it sits, so `sweep` never mistakes it for part of the query. A
+// missing value is kept as an empty string so dispatch refuses it by name
+// instead of quietly using another folder.
+function takeDataHome(args) {
+  const i = args.findIndex(a => a === '--data-home' || a.startsWith('--data-home='));
+  if (i === -1) return { args, dataHome: undefined };
+  const inline = args[i] !== '--data-home';
+  const dataHome = inline ? args[i].slice('--data-home='.length) : (args[i + 1] ?? '');
+  return { args: [...args.slice(0, i), ...args.slice(i + (inline ? 1 : 2))], dataHome };
+}
+
+const { args: argv, dataHome } = takeDataHome(process.argv.slice(2));
+const [cmd, ...rest] = argv;
 
 function requireConfig() {
   const cfg = loadConfig();
@@ -28,7 +46,31 @@ function requireConfig() {
     console.error('vibe-recall: no config. Run /vibe-recall first-run setup.');
     process.exit(2);
   }
+  // Say so when the config came from a folder other than the resolved one
+  // (stderr, so stdout stays exactly the command's own output).
+  const located = locateConfig();
+  if (located.fallback) {
+    console.error(
+      `vibe-recall: config read from ${located.path}, where an earlier version wrote it. ` +
+      `The current data folder is ${resolveDataHome().dir}; run first-run setup again to keep the config there.`
+    );
+  }
   return cfg;
+}
+
+// Every CLI read of the index goes through here, so a read that fell back to
+// another folder says which file it used. `forIndex` is the one caller about
+// to write a fresh index into the resolved folder anyway.
+function loadCards({ forIndex = false } = {}) {
+  const { cards, path: file, fallback } = readCardsFrom();
+  if (fallback) {
+    const dir = resolveDataHome().dir;
+    console.error(forIndex
+      ? `vibe-recall: no index in ${dir} yet; carrying hit counts and deep cards forward from ${file}.`
+      : `vibe-recall: no index in ${dir} yet; reading the one at ${file}, written by an earlier version ` +
+        'or by a run that was passed no data folder. /vibe-recall:index writes a fresh one in the current folder.');
+  }
+  return cards;
 }
 
 // engine/hook.mjs is what hooks/hooks.json actually spawns now -- a thin
@@ -155,7 +197,7 @@ const commands = {
     // which banner.mjs itself tells the user to do whenever the index looks
     // stale. Reproduced live: recallHits and features vanished too, since
     // neither survives a fresh buildShallowCard call either.
-    const previousByIdentity = new Map(readCards().map(c => [identityKey(c), c]));
+    const previousByIdentity = new Map(loadCards({ forIndex: true }).map(c => [identityKey(c), c]));
     // Both local and remote-only repos build through the same shallow-card
     // indexer. buildShallowCard already branches on repo.path === null and
     // emits the full schema-required shape (provenance, provenanceKnown,
@@ -205,7 +247,7 @@ const commands = {
     const includeForeign = rest.includes('--include-foreign');
     const query = rest.filter(a => a !== '--include-self' && a !== '--include-foreign').join(' ');
 
-    const cards = readCards();
+    const cards = loadCards();
     const ctx = { includeSelf, includeForeign };
 
     // The current repo is whichever indexed card's path the cwd falls under
@@ -271,13 +313,13 @@ const commands = {
   },
 
   queue() {
-    for (const c of deepenQueue(readCards()).slice(0, 20)) {
+    for (const c of deepenQueue(loadCards()).slice(0, 20)) {
       console.log(`${String(c.recallHits || 0).padStart(3)}  ${c.repo}`);
     }
   },
 
   vitals() {
-    const cards = readCards();
+    const cards = loadCards();
     const deep = cards.filter(c => c.depth === 'deep').length;
     const skippedSecretFiles = cards.reduce((n, c) => n + (c.skippedSecretFiles || 0), 0);
     const foreign = cards.filter(c => c.provenance === 'foreign');
@@ -342,8 +384,19 @@ const commands = {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const run = commands[cmd];
   if (!run) {
-    console.error('usage: vibe-recall <index|sweep|queue|vitals|banner>');
+    console.error('usage: vibe-recall <index|sweep|queue|vitals|banner> [--data-home <dir>]');
     process.exit(1);
+  }
+  if (dataHome !== undefined) {
+    // Validate before anything reads or writes: an empty value or an
+    // unfilled placeholder is a refusal with a message, not a stack trace.
+    try {
+      resolveDataHome({ ...process.env, [EXPLICIT_DATA_HOME]: dataHome });
+    } catch (e) {
+      console.error(e.message);
+      process.exit(2);
+    }
+    process.env[EXPLICIT_DATA_HOME] = dataHome;
   }
   run();
 }

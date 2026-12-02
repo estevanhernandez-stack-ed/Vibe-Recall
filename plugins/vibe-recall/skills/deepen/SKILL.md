@@ -16,7 +16,7 @@ not exist.
 ## 1. Pick the target
 
 ```
-node engine/cli.mjs queue
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" queue --data-home "${CLAUDE_PLUGIN_DATA}"
 ```
 
 Prints every non-deep card, ordered by `recallHits` then last-commit recency. Default to the
@@ -59,13 +59,24 @@ set its `features` to the confirmed list. Everything else on the card (`path`, `
 hand-editing the JSON file:
 
 ```js
+// Run with the working directory at the plugin root, ${CLAUDE_PLUGIN_ROOT}:
+// the import below is relative to it.
 import { readCards, saveCards } from './engine/store.mjs';
-const cards = readCards();
+// The same data folder every CLI line passes as --data-home, so this write
+// lands in the index the hook and the CLI read. String.raw keeps a Windows
+// path's backslashes intact.
+const env = { ...process.env, VIBE_RECALL_DATA_HOME: String.raw`${CLAUDE_PLUGIN_DATA}` };
+const cards = readCards(env);
 const target = cards.find(c => c.repo === '<name>');
 target.depth = 'deep';
 target.features = [ /* the confirmed entries */ ];
-saveCards(cards);
+saveCards(cards, env);
 ```
+
+If the snippet still shows unfilled `${...}` placeholders (the plugin root and the data
+folder), this file was read from disk: put in the two values the `/vibe-recall:deepen`
+command text named. The store refuses an empty or unfilled data folder rather than write
+somewhere else.
 
 `saveCards` is a plain write -- `JSON.stringify` to `cards.json`, no schema check on the way
 in. Nothing in the engine validates a card's shape at write time; `schemas/card.schema.json`
@@ -73,7 +84,8 @@ is a contract the test suite checks (e.g. `tests/cli.test.mjs` validates every c
 produces against it), not something `saveCards` itself enforces. That makes this skill the
 one place responsible for shaping `features` correctly by hand -- a malformed entry here
 does not fail loudly, it just becomes bad data the next `:sweep` or `:brief` reads. Run
-`node engine/cli.mjs vitals` afterward as a sanity check that the write landed as intended:
+`node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" vitals --data-home "${CLAUDE_PLUGIN_DATA}"`
+afterward as a sanity check that the write landed as intended:
 `deep cards` goes up by one, `queue depth` goes down by one.
 
 ## 6. What this does not do

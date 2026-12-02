@@ -38,24 +38,35 @@ against convenience -- they are what make the index worth trusting at all.
 
 ## Engine surface
 
-Everything deterministic lives in `engine/` and runs from `plugins/vibe-recall/`:
+Everything deterministic lives in `engine/`. Run it by plugin root, from any directory, and
+pass the data folder on every command line:
 
 ```
-node engine/cli.mjs index     build/refresh cards, prints diverged pairs
-node engine/cli.mjs sweep     rank cards against a query, honest zero-hit, self/foreign excluded by default
-node engine/cli.mjs queue     the demand-ranked deepen queue
-node engine/cli.mjs vitals    coverage, foreign repos by name, scan truncation, secret skips
-node engine/cli.mjs banner    the hook path (also reachable via engine/hook.mjs); no user-facing command fires this -- it's the UserPromptSubmit hook's own entry point, exposed here only for manual engine testing
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" index --data-home "${CLAUDE_PLUGIN_DATA}"     build/refresh cards, prints diverged pairs
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" sweep --data-home "${CLAUDE_PLUGIN_DATA}" <phrase>     rank cards against a query, honest zero-hit, self/foreign excluded by default
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" queue --data-home "${CLAUDE_PLUGIN_DATA}"     the demand-ranked deepen queue
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" vitals --data-home "${CLAUDE_PLUGIN_DATA}"    coverage, foreign repos by name, scan truncation, secret skips
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" banner --data-home "${CLAUDE_PLUGIN_DATA}"    the hook path (also reachable via engine/hook.mjs); no user-facing command fires this -- it's the UserPromptSubmit hook's own entry point, exposed here only for manual engine testing
 ```
+
+`--data-home` is what keeps the hook and the CLI on one index. Claude Code hands the plugin
+data folder to the prompt hook in its environment, but not to a command run through the
+shell tool, so a CLI run without `--data-home` resolves a different folder and the banner
+never sees what `index` wrote. Claude Code fills in the plugin root and the data folder in
+the lines above when it loads this text as a skill or a command. If they still read as
+unfilled `${...}` placeholders, this file was read from disk: use the two values the
+`/vibe-recall` command text named. The CLI refuses an empty or unfilled `--data-home`
+rather than guess a folder.
 
 There is no `deepen` and no `brief` subcommand. Deciding what a repo's real features are,
 and re-verifying a hit before it reaches the user, are judgment calls -- reading source and
 weighing what's worth keeping is not something a deterministic script does. Those two
 skills say so themselves rather than pointing at a subcommand that would 404.
 
-`sweep` is the only one of the five that takes flags: `--include-self` and
-`--include-foreign`, both boolean opt-ins with no value (see skills/sweep/SKILL.md). `index`,
-`queue`, `vitals`, and `banner` take none. Do not invent a flag on any of them beyond that.
+All five take `--data-home <dir>`, as above. Beyond that, `sweep` is the only one that
+takes flags: `--include-self` and `--include-foreign`, both boolean opt-ins with no value
+(see skills/sweep/SKILL.md). `index`, `queue`, `vitals`, and `banner` take no others. Do not
+invent a flag on any of them beyond that.
 
 ## Command surface
 
@@ -67,9 +78,27 @@ card by reading its source · `:vitals` reports index health · plus `guide`,
 
 ## Data home
 
-Cards and config live centrally under the family data-home ladder --
-`${CLAUDE_PLUGIN_DATA}`, else `~/.claude/plugins/data/vibe-recall/`, else a loud failure
-(see `engine/datahome.mjs`). Nothing vibe-recall does is ever written into the repos it
+Cards and config live centrally, in one folder: the plugin data folder,
+`${CLAUDE_PLUGIN_DATA}`. The engine resolves it in this order (`engine/datahome.mjs`):
+
+1. the folder passed with `--data-home` (every command line above); it wins over everything;
+2. the `CLAUDE_PLUGIN_DATA` environment variable, which is what the prompt hook gets;
+3. `<CLAUDE_CONFIG_DIR>/plugins/data/vibe-recall/`, when `CLAUDE_CONFIG_DIR` is set;
+4. `~/.claude/plugins/data/vibe-recall/`;
+5. otherwise a loud failure, never a silent write somewhere else.
+
+1 and 2 name the same folder, which is the point: the hook and the CLI read and write one
+index. Writes always go to the resolved folder. Reads fall back down the list when the
+resolved folder has no `cards.json` or no `config.json`, so an index built by an earlier
+version (0.1.4 and before always wrote `~/.claude/plugins/data/vibe-recall/`) is still
+found. One exception: a session whose `CLAUDE_CONFIG_DIR` points somewhere other than
+`~/.claude` never reads the `~/.claude` folder, because on a machine with more than one
+config home it may hold another home's index. That session sees "no index yet" until
+`/vibe-recall:index` runs there. When a fallback read happens the CLI names the file it read on stderr and the banner adds an
+`index read from ...` line: relay it, and recommend `/vibe-recall:index`, which writes a
+fresh index in the current folder. The old files are never moved or deleted.
+
+Nothing vibe-recall does is ever written into the repos it
 indexes: no dirty trees, no gitignore decisions, no index churn in anyone's diff.
 
 ## Composition with other plugins
