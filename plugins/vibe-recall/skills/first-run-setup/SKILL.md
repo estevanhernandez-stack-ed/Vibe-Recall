@@ -5,9 +5,10 @@ description: Internal skill invoked on first vibe-recall use when no config exis
 
 # vibe-recall first-run-setup
 
-0. If any `node engine/cli.mjs` command stops with the "dependency ajv is not installed"
+0. If any engine command stops with the "dependency ajv is not installed"
    message, the install-time `npm ci` did not run. Run `npm ci --omit=dev` inside the
-   installed `plugins/vibe-recall/` directory once, confirm `node engine/cli.mjs vitals`
+   plugin root (`${CLAUDE_PLUGIN_ROOT}`) once, confirm
+   `node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" vitals --data-home "${CLAUDE_PLUGIN_DATA}"`
    prints `deps present yes`, then continue. Do not work around it by skipping validation.
 
 1. Gather (AskUserQuestion where not derivable from context):
@@ -43,10 +44,15 @@ description: Internal skill invoked on first vibe-recall use when no config exis
    user's later gets misclassified `foreign`, that is when `authors` gets edited by hand
    (see skills/vitals/SKILL.md).
 
-2. Write the config to the resolved data home as `config.json` (`${CLAUDE_PLUGIN_DATA}/config.json`,
-   else `~/.claude/plugins/data/vibe-recall/config.json` -- see `engine/datahome.mjs`),
-   shaped to `schemas/config.schema.json`: `{ schemaVersion: 1, estateRoot, githubAccounts,
-   walls, exclude }`.
+2. Write the config to the plugin data folder as `config.json`
+   (`${CLAUDE_PLUGIN_DATA}/config.json`), shaped to `schemas/config.schema.json`:
+   `{ schemaVersion: 1, estateRoot, githubAccounts, walls, exclude }`. That is the folder
+   every engine command line passes as `--data-home` and the one the prompt hook reads, so
+   write it there and nowhere else. If the path above still reads as an unfilled `${...}`
+   placeholder, this file was read from disk: use the data folder the `/vibe-recall` command
+   text named. A config an earlier version left in `~/.claude/plugins/data/vibe-recall/` is
+   still read as a fallback (the CLI says so); writing a fresh one here replaces it without
+   touching the old file.
 
 3. Validate before reporting success -- `engine/config.mjs` exports `validateConfig`. A
    config that fails schema validation does not get written; report the errors and ask

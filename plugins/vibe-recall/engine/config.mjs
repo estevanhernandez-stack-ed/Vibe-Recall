@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { resolveDataHome } from './datahome.mjs';
+import { resolveDataHome, fallbackDataHomes } from './datahome.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -96,8 +96,23 @@ export function configPath(env = process.env) {
   return path.join(resolveDataHome(env).dir, 'config.json');
 }
 
+// Reader side only: the resolved folder's config.json when it exists, else
+// the first one found in the other known folders (fallbackDataHomes in
+// datahome.mjs), so a config written where an earlier version looked is still
+// loaded. `fallback` says the file is not in the resolved folder. configPath
+// above stays the resolved path: that is where setup writes.
+export function locateConfig(env = process.env) {
+  const primary = configPath(env);
+  if (fs.existsSync(primary)) return { path: primary, fallback: false };
+  for (const dir of fallbackDataHomes(env)) {
+    const p = path.join(dir, 'config.json');
+    if (fs.existsSync(p)) return { path: p, fallback: true };
+  }
+  return { path: primary, fallback: false };
+}
+
 export function loadConfig(env = process.env) {
-  const p = configPath(env);
+  const p = locateConfig(env).path;
   if (!fs.existsSync(p)) return null;
   let obj;
   try {

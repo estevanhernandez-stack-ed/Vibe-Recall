@@ -30,7 +30,7 @@ naming any other repo. This does not replace the estate sweep; it runs before it
 ## 3. Run the sweep
 
 ```
-node engine/cli.mjs sweep <phrase>
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" sweep --data-home "${CLAUDE_PLUGIN_DATA}" <phrase>
 ```
 
 For a multi-phrase spec sweep, run it once per phrase and merge, de-duplicating by repo and

@@ -8,7 +8,7 @@ description: This skill should be used when the user says "/vibe-recall:vitals",
 Load skills/guide/SKILL.md first.
 
 ```
-node engine/cli.mjs vitals
+node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" vitals --data-home "${CLAUDE_PLUGIN_DATA}"
 ```
 
 Prints, in order: repos indexed, deep cards, queue depth, diverged pairs, foreign repos

@@ -1,4 +1,4 @@
-import { readCards } from './store.mjs';
+import { readCardsFrom } from './store.mjs';
 import { rank } from './match.mjs';
 
 // The trigger-word-plus-optional-article-plus-any-word shape this pattern
@@ -77,10 +77,18 @@ export function banner(prompt, env = process.env, cwd = null) {
   if (!hasBuildIntent(prompt)) return null;
 
   let cards;
-  try { cards = readCards(env); } catch { return null; }
+  let source;
+  try { source = readCardsFrom(env); cards = source.cards; } catch { return null; }
   if (cards.length === 0) {
     return 'BT4  no index yet. Run /vibe-recall:index to make your own work searchable.';
   }
+  // The index came from a folder other than this hook's own data folder:
+  // one an earlier version wrote, or a CLI run that was passed no data
+  // folder. Use it, and say which file it was rather than present an old
+  // index as the current one.
+  const from = source.fallback
+    ? [`  index read from ${source.path} (not the current data folder). /vibe-recall:index rewrites it there.`]
+    : [];
 
   // cli.mjs's sweep() has derived ctx.selfRepo/ctx.deps from cwd since the
   // matcher was built -- this hook path (the highest-traffic surface in the
@@ -93,7 +101,7 @@ export function banner(prompt, env = process.env, cwd = null) {
   if (hits.length === 0) return null;
 
   if (hits.every(h => isStale(h.card, Number(env.VIBE_RECALL_STALE_DAYS) || 14))) {
-    return 'BT4  index is stale. Run /vibe-recall:index to refresh before trusting a hit.';
+    return ['BT4  index is stale. Run /vibe-recall:index to refresh before trusting a hit.', ...from].join('\n');
   }
 
   const lines = hits.map(h => {
@@ -104,6 +112,7 @@ export function banner(prompt, env = process.env, cwd = null) {
   return [
     'BT4  you have built this before',
     ...lines,
-    '  /vibe-recall:sweep <phrase>   for the evidence'
+    '  /vibe-recall:sweep <phrase>   for the evidence',
+    ...from
   ].join('\n');
 }
