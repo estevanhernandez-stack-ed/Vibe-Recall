@@ -207,12 +207,27 @@ describe('tier 2 honours CLAUDE_CONFIG_DIR', () => {
 
 describe('reads fall back to where an earlier version wrote; writes never do', () => {
   test('fallbackDataHomes lists the other known folders in order, without the resolved one', () => {
+    // The config home is ~/.claude (no CLAUDE_CONFIG_DIR): its legacy folder is offered.
+    expect(datahome.fallbackDataHomes({
+      CLAUDE_PLUGIN_DATA: '/pd/vibe-recall-mkt', HOME: '/home/e'
+    })).toEqual(['/home/e/.claude/plugins/data/vibe-recall']);
+    expect(datahome.fallbackDataHomes({
+      VIBE_RECALL_DATA_HOME: '/pd/vibe-recall-mkt', CLAUDE_CONFIG_DIR: '/home/e/.claude/', HOME: '/home/e'
+    })).toEqual(['/home/e/.claude/plugins/data/vibe-recall']);
+    // The same home spelled the Windows way, in another case, is still that home.
+    expect(datahome.fallbackDataHomes({
+      CLAUDE_PLUGIN_DATA: 'C:\\pd\\vibe-recall-mkt', CLAUDE_CONFIG_DIR: 'c:\\users\\t\\.claude', USERPROFILE: 'C:\\Users\\t'
+    })).toEqual(['c:/users/t/.claude/plugins/data/vibe-recall', 'C:/Users/t/.claude/plugins/data/vibe-recall']);
+    // Another config home: its own folder only, never ~/.claude.
     expect(datahome.fallbackDataHomes({
       CLAUDE_PLUGIN_DATA: '/pd/vibe-recall-mkt', CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/e'
-    })).toEqual(['/cfg/plugins/data/vibe-recall', '/home/e/.claude/plugins/data/vibe-recall']);
+    })).toEqual(['/cfg/plugins/data/vibe-recall']);
     expect(datahome.fallbackDataHomes({
       VIBE_RECALL_DATA_HOME: '/pd/vibe-recall-mkt', CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/e'
-    })).toEqual(['/cfg/plugins/data/vibe-recall', '/home/e/.claude/plugins/data/vibe-recall']);
+    })).toEqual(['/cfg/plugins/data/vibe-recall']);
+    expect(datahome.fallbackDataHomes({
+      CLAUDE_CONFIG_DIR: 'C:\\Users\\t\\.claude-seat', USERPROFILE: 'C:\\Users\\t'
+    })).toEqual([]);
     // Resolved IS the home fallback: nothing else is known.
     expect(datahome.fallbackDataHomes({ HOME: '/home/e' })).toEqual([]);
     // CLAUDE_CONFIG_DIR pointing at ~/.claude names the same folder twice.
@@ -237,19 +252,32 @@ describe('reads fall back to where an earlier version wrote; writes never do', (
     }
   });
 
-  test('the legacy folder is still found when CLAUDE_CONFIG_DIR points at another home, after that home\'s own folder', () => {
+  test('a session in another config home never reads the ~/.claude folder: neither the hook nor the CLI', () => {
     const sb = sandbox();
     try {
-      writeCards(sb.legacyDir, [card({ repo: 'LegacyHit', claims: ['stripe checkout flow'] })]);
+      writeCards(sb.legacyDir, [card({ repo: 'OtherHomeRepo', claims: ['stripe checkout flow'] })]);
+      const legacyFile = `${slash(sb.legacyDir)}/cards.json`;
       const env = { CLAUDE_PLUGIN_DATA: sb.pluginData, CLAUDE_CONFIG_DIR: sb.configDir };
-      expect(hook(sb, BUILD_PROMPT, env).stdout).toMatch(/LegacyHit/);
 
-      // An index under CLAUDE_CONFIG_DIR (a CLI run with no option) is nearer.
+      const banner = hook(sb, BUILD_PROMPT, env);
+      expect(banner.status).toBe(0);
+      expect(banner.stdout).toMatch(/no index yet/);
+      expect(banner.stdout).not.toMatch(/OtherHomeRepo/);
+      expect(banner.stdout).not.toContain(legacyFile);
+
+      const sweep = cli(sb, ['sweep', 'stripe checkout', '--data-home', sb.pluginData], { CLAUDE_CONFIG_DIR: sb.configDir });
+      expect(sweep.stdout).not.toMatch(/OtherHomeRepo/);
+      expect(sweep.stderr).not.toContain(legacyFile);
+      // Nothing was copied into this home's folder either.
+      expect(fs.readdirSync(sb.pluginData)).toEqual([]);
+
+      // An index under CLAUDE_CONFIG_DIR (a CLI run with no option) is this
+      // home's own, and is still found.
       writeCards(path.join(sb.configDir, 'plugins', 'data', 'vibe-recall'),
         [card({ repo: 'ConfigDirHit', claims: ['stripe checkout flow'] })]);
-      const nearer = hook(sb, BUILD_PROMPT, env).stdout;
-      expect(nearer).toMatch(/ConfigDirHit/);
-      expect(nearer).not.toMatch(/LegacyHit/);
+      const own = hook(sb, BUILD_PROMPT, env).stdout;
+      expect(own).toMatch(/ConfigDirHit/);
+      expect(own).not.toMatch(/OtherHomeRepo/);
     } finally {
       sb.clean();
     }

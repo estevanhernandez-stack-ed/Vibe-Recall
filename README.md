@@ -181,10 +181,12 @@ data folder, so the banner kept answering "no index yet". Nothing needs moving b
   `/vibe-recall:first-run-setup` once to put the config there as well.
 - Old files are never moved or deleted. Remove `~/.claude/plugins/data/vibe-recall/`
   yourself once the new index is in place.
-- If you run more than one Claude Code config home: the last fallback reads
-  `~/.claude/plugins/data/vibe-recall/` from every one of them, because that is
-  where 0.1.4 wrote regardless of `CLAUDE_CONFIG_DIR`. Run `/vibe-recall:index` in
-  each home to stop it.
+- If you run more than one Claude Code config home: a session whose
+  `CLAUDE_CONFIG_DIR` points somewhere other than `~/.claude` never reads
+  `~/.claude/plugins/data/vibe-recall/`. 0.1.4 wrote there whatever
+  `CLAUDE_CONFIG_DIR` said, so that folder may hold an index built from another
+  home, and one home's banner should not name another home's repos. Run
+  `/vibe-recall:index` once in each home.
 - The fallback is kept for one release cycle.
 
 ## Part of the Vibe ecosystem

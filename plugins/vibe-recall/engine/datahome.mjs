@@ -107,8 +107,22 @@ export function resolveDataHome(env = process.env) {
 //
 // A UNC-shaped value is skipped rather than thrown: this list is advisory,
 // and resolveDataHome has already accepted the folder that matters.
+//
+// The ~/.claude folder is offered only to a session whose config home IS
+// ~/.claude (CLAUDE_CONFIG_DIR unset, or pointing there). 0.1.4 wrote under
+// ~/.claude whatever CLAUDE_CONFIG_DIR said, so on a machine with two config
+// homes that folder may hold an index built from the other one. A banner in
+// one home naming repos indexed from another is a worse outcome than asking
+// for one more /vibe-recall:index, so a session in another home never reads
+// it.
 export function fallbackDataHomes(env = process.env) {
   const sameFolder = dir => forwardSlashes(dir).replace(/\/+$/, '');
+  // Drive-letter paths compare without case: C:\Users\t and c:/users/t are
+  // one folder on the only platform that writes them.
+  const folderKey = dir => {
+    const f = sameFolder(dir);
+    return /^[a-z]:/i.test(f) ? f.toLowerCase() : f;
+  };
   const resolved = sameFolder(resolveDataHome(env).dir);
   const out = [];
   const add = (raw, suffix) => {
@@ -118,6 +132,9 @@ export function fallbackDataHomes(env = process.env) {
   };
   add(env.CLAUDE_PLUGIN_DATA);
   add(env.CLAUDE_CONFIG_DIR, SUBDIR);
-  add(env.HOME || env.USERPROFILE, `.claude/${SUBDIR}`);
+  const home = env.HOME || env.USERPROFILE;
+  const anotherConfigHome = Boolean(env.CLAUDE_CONFIG_DIR) && Boolean(home) &&
+    folderKey(env.CLAUDE_CONFIG_DIR) !== folderKey(path.posix.join(forwardSlashes(home), '.claude'));
+  if (!anotherConfigHome) add(home, `.claude/${SUBDIR}`);
   return out;
 }

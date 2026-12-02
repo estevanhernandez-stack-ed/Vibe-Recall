@@ -91,7 +91,10 @@ Cards and config live centrally, in one folder: the plugin data folder,
 index. Writes always go to the resolved folder. Reads fall back down the list when the
 resolved folder has no `cards.json` or no `config.json`, so an index built by an earlier
 version (0.1.4 and before always wrote `~/.claude/plugins/data/vibe-recall/`) is still
-found. When that happens the CLI names the file it read on stderr and the banner adds an
+found. One exception: a session whose `CLAUDE_CONFIG_DIR` points somewhere other than
+`~/.claude` never reads the `~/.claude` folder, because on a machine with more than one
+config home it may hold another home's index. That session sees "no index yet" until
+`/vibe-recall:index` runs there. When a fallback read happens the CLI names the file it read on stderr and the banner adds an
 `index read from ...` line: relay it, and recommend `/vibe-recall:index`, which writes a
 fresh index in the current folder. The old files are never moved or deleted.
 
