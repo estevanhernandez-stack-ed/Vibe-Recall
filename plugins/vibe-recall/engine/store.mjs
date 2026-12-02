@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveDataHome } from './datahome.mjs';
+import { resolveDataHome, fallbackDataHomes } from './datahome.mjs';
 
 // resolveDataHome's tier 1 (CLAUDE_PLUGIN_DATA set) hands the directory back
 // verbatim, so on Windows it can carry native backslashes; tier 2 (the
@@ -45,12 +45,31 @@ export function saveCards(cards, env = process.env) {
   return p;
 }
 
-export function readCards(env = process.env) {
-  const p = cardsPath(env);
+// Reader side only. The resolved folder wins whenever it has a cards.json.
+// When it has none, try the other known folders (see fallbackDataHomes in
+// datahome.mjs) so an index written by an earlier version, or by a CLI run
+// that was passed no data folder, is still found. saveCards never looks
+// here: writers always write the resolved folder.
+function locateCards(env) {
+  const primary = cardsPath(env);
+  if (fs.existsSync(primary)) return { path: primary, fallback: false };
+  for (const dir of fallbackDataHomes(env)) {
+    const p = path.posix.join(dir, 'cards.json');
+    if (fs.existsSync(p)) return { path: p, fallback: true };
+  }
+  return { path: primary, fallback: false };
+}
+
+// readCards plus where the cards came from: `path` is the file read (or the
+// resolved path when there is none yet), `fallback` is true when that file
+// is not in the resolved folder. Callers use it to say which location they
+// used rather than read an old index without telling anyone.
+export function readCardsFrom(env = process.env) {
+  const { path: p, fallback } = locateCards(env);
   // No file yet is a legitimate, honest "nothing indexed" -- distinct from a
   // file that exists but cannot be read or parsed, which is a real failure
   // and must not collapse into the same silent empty result.
-  if (!fs.existsSync(p)) return [];
+  if (!fs.existsSync(p)) return { cards: [], path: p, fallback };
   let raw;
   try {
     raw = fs.readFileSync(p, 'utf8');
@@ -63,7 +82,11 @@ export function readCards(env = process.env) {
   } catch (e) {
     throw new Error(`vibe-recall: malformed JSON in cards at ${p}: ${e.message}`);
   }
-  return parsed.cards || [];
+  return { cards: parsed.cards || [], path: p, fallback };
+}
+
+export function readCards(env = process.env) {
+  return readCardsFrom(env).cards;
 }
 
 export function bumpHits(names, env = process.env) {

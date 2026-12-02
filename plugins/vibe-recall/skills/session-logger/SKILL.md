@@ -6,7 +6,8 @@ description: Internal placeholder (v0.1) -- reserved logging contract for vibe-r
 # session-logger (v0.1 placeholder)
 
 Reserved path: `<data home>/sessions.jsonl` (append-only), where `<data home>` resolves per
-`engine/datahome.mjs` (`${CLAUDE_PLUGIN_DATA}`, else `~/.claude/plugins/data/vibe-recall/`).
+`engine/datahome.mjs` (the plugin data folder, `${CLAUDE_PLUGIN_DATA}`; the guide's Data
+home section has the full ladder).
 
 Entry shape, two-phase per session:
 start `{ sessionUUID, timestamp, command, outcome: "in_progress" }` /

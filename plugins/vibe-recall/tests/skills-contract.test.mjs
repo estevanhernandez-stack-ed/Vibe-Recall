@@ -110,11 +110,78 @@ test('every engine subcommand a skill references (node engine/cli.mjs <word>) ac
   expect(actual.has('deepen')).toBe(false);
   expect(actual.has('brief')).toBe(false);
 
+  // The optional quote: invocations are written
+  // node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" <word> ..., so the path's
+  // closing quote sits between cli.mjs and the subcommand.
+  let seen = 0;
   for (const s of SKILLS) {
     const body = skillBody(s);
-    const referenced = [...body.matchAll(/cli\.mjs\s+(\w+)/g)].map(m => m[1]);
+    const referenced = [...body.matchAll(/cli\.mjs"?\s+(\w+)/g)].map(m => m[1]);
+    seen += referenced.length;
     for (const word of referenced) {
       expect(actual.has(word)).toBe(true);
     }
   }
+  // Guard against the loop going vacuous if the invocation shape changes.
+  expect(seen).toBeGreaterThan(0);
+});
+
+// Review X3-1. Claude Code exports CLAUDE_PLUGIN_DATA to the hook process but
+// not to a command the agent runs through its shell tool, so a bare
+// `node engine/cli.mjs index` wrote its index where the hook never reads.
+// The placeholders are substituted in a skill or command body when Claude
+// Code loads it, which is the only way the real folder reaches the command
+// line: every line that runs the CLI has to name the engine by plugin root
+// and pass the data folder.
+const ROOT_CLI = 'node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs"';
+const DATA_OPTION = '--data-home "${CLAUDE_PLUGIN_DATA}"';
+
+test('every line that runs the CLI names it by plugin root and passes the data folder', () => {
+  const bodies = [
+    ...SKILLS.map(s => [`skills/${s}`, skillBody(s)]),
+    ...COMMANDS.map(c => [`commands/${c}`, commandBody(c)])
+  ];
+  const offenders = [];
+  let invocations = 0;
+  for (const [name, body] of bodies) {
+    for (const line of body.split(/\r?\n/)) {
+      if (!/\bnode\s+\S*cli\.mjs/.test(line)) continue;
+      invocations += 1;
+      if (!line.includes(ROOT_CLI) || !line.includes(DATA_OPTION)) offenders.push(`${name}: ${line.trim()}`);
+    }
+  }
+  expect(offenders).toEqual([]);
+  // index, the guide's five, sweep, vitals, deepen's two, router, setup.
+  expect(invocations).toBeGreaterThanOrEqual(11);
+});
+
+// A command that shadows its skill tells the agent to read SKILL.md from
+// disk, and a file read from disk is not substituted: the agent would see
+// the placeholders as literal text. The command body is substituted, so it
+// carries both values for the skill text to be read against.
+test.each(COMMANDS)('command %s states the plugin root and the data folder', (c) => {
+  const body = commandBody(c);
+  expect(body).toContain('${CLAUDE_PLUGIN_ROOT}');
+  expect(body).toContain('${CLAUDE_PLUGIN_DATA}');
+});
+
+test('the deepen write and the setup write target the same data folder the CLI is passed', () => {
+  // deepen saves through engine/store.mjs, not the CLI, so it sets the
+  // explicit folder itself.
+  expect(skillBody('deepen')).toMatch(/VIBE_RECALL_DATA_HOME:\s*String\.raw`\$\{CLAUDE_PLUGIN_DATA\}`/);
+  // first-run-setup writes config.json into the plugin data folder, and no
+  // longer offers the home folder as an alternative place to write.
+  const setup = skillBody('first-run-setup');
+  expect(setup).toContain('${CLAUDE_PLUGIN_DATA}/config.json');
+  expect(setup).not.toMatch(/else\s+`~\/\.claude\/plugins\/data\/vibe-recall\/config\.json`/);
+});
+
+test('the guide documents the ladder as built: explicit folder, plugin data, CLAUDE_CONFIG_DIR, then ~/.claude', () => {
+  const guide = skillBody('guide');
+  expect(guide).toMatch(/--data-home/);
+  expect(guide).toMatch(/CLAUDE_CONFIG_DIR/);
+  expect(guide).toMatch(/~\/\.claude\/plugins\/data\/vibe-recall\//);
+  // The read fallback and what to do when it fires.
+  expect(guide).toMatch(/earlier\s+version/i);
+  expect(guide).toMatch(/index read from/);
 });
