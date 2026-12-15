@@ -11,6 +11,15 @@ description: Internal skill invoked on first vibe-recall use when no config exis
    `node "${CLAUDE_PLUGIN_ROOT}/engine/cli.mjs" vitals --data-home "${CLAUDE_PLUGIN_DATA}"`
    prints `deps present yes`, then continue. Do not work around it by skipping validation.
 
+   Next, on every run, look for a config an earlier version left behind:
+   `<CLAUDE_CONFIG_DIR>/plugins/data/vibe-recall/config.json` when `CLAUDE_CONFIG_DIR` is
+   set, otherwise `~/.claude/plugins/data/vibe-recall/config.json`. If the plugin data folder has
+   no `config.json` and that file exists, read it and offer its values as the answers to
+   step 1. Name every wall in it, and leave one out only if the user says to: a wall lost
+   here is a tenant indexed on the next `:index`. When `CLAUDE_CONFIG_DIR` points somewhere
+   other than `~/.claude`, do not read the `~/.claude` file. It may belong to another
+   config home.
+
 1. Gather (AskUserQuestion where not derivable from context):
    - `estateRoot` -- the directory containing the user's repos. Offer a sensible guess (the
      parent of the current repo, or the current directory if it already looks like an

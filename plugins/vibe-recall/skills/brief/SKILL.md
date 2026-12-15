@@ -18,14 +18,18 @@ The argument is a repo name from a prior `:sweep`. If `:brief` is invoked standa
 one-off sweep first to locate the card. Read that card to get its recorded `path`, `depth`,
 and `origin` -- but treat every field on it as a lead, not a fact, past this point.
 
-## 2. A shallow-remote hit -- say so and stop short
+## 2. A shallow-remote card -- say so and stop short
 
 If the card's `depth` is `shallow-remote` (origin `remote`, no local `path`): **the repo is
-not on this machine.** Say that plainly, first. Limit every claim in the brief to what the
-GitHub API actually returned when `:index` ran -- README content, language breakdown,
-top-level tree -- nothing from inside a file `:index` never had a working copy to read.
-Offer to clone the repo before going further, and stop there; there is no live HEAD to
-re-verify against without a clone.
+not on this machine.** Say that plainly, first. The card holds the repo's name and its url
+and nothing else: `:index` asked GitHub only for those two, so there is no README text, no
+language, no file list and no code on it. Claim nothing beyond the name and the url. Offer
+to clone the repo, and stop there; there is no live HEAD to re-verify against without a
+clone.
+
+A sweep never returns one of these (see skills/sweep/SKILL.md), so you only get here when
+the user named the repo. Look the name up in `cards.json` in the data folder before you say
+the repo is not indexed.
 
 ## 3. A local hit -- re-read live, at current HEAD
 
@@ -44,7 +48,7 @@ re-verify against without a clone.
 
 ```
 PRIOR ART  <capability>
-source     <repo> @ <live HEAD>  (<local|shallow-remote>, <shallow|deep> card, indexed <indexedAt>)
+source     <repo> @ <live HEAD>  (local, <shallow|deep> card, indexed <indexedAt>)
 
 shape      <path>:<start>-<end>
            <path>:<start>-<end>

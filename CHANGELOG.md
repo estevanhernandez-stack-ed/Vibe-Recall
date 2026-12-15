@@ -6,6 +6,27 @@ All notable changes to vibe-recall are documented here. Format follows
 
 The plugin ships from `plugins/vibe-recall/`.
 
+## [0.1.5] — 2026-12-15
+
+The banner reads the index that `:index` writes. Through 0.1.4 it did not.
+
+### Fixed
+
+- **The prompt banner and the commands now share one data folder.** Claude Code gives the plugin data folder to the hook but not to commands the agent runs, so `:index` wrote one folder and the banner read another and kept answering "no index yet". Every command line now passes the folder with `--data-home`. The engine refuses an empty or unfilled value instead of guessing.
+- **Plugin data stays in the config home you are using.** With `CLAUDE_CONFIG_DIR` set, 0.1.4 still wrote under `~/.claude`.
+- **Remote-only repos are described as they are.** The brief and sweep skills said a repo found only on GitHub carries README text, languages and a file tree. Its card holds a name and a url. The skills and the READMEs now say so, and say that a sweep never returns one. `:deepen` skips them.
+
+### Changed
+
+- **Upgrading.** An index or config from 0.1.4 is still found and read, and the banner and the commands name the file they used. The next `:index` writes the new folder. Old files are never moved or deleted. A session whose `CLAUDE_CONFIG_DIR` is not `~/.claude` does not read the `~/.claude` folder, because that index may belong to another config home: run setup and `:index` once there.
+- **Setup starts from your old config.** It offers the values 0.1.4 saved and names every tenant wall, so a second setup does not drop one.
+- The author field reads 626Labs LLC.
+
+### Added
+
+- A README in the plugin folder and a listing icon.
+- CI runs the engine's test suite on Ubuntu and Windows. Before, it ran only the static check, which now also covers the frontmatter rules of the Claude plugin directory.
+
 ## [0.1.4] — 2026-10-16
 
 ### Fixed

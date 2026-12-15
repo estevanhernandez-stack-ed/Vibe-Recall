@@ -117,6 +117,10 @@ Run against roughly 90 local repos before tagging, not a synthetic fixture:
   message naming the fix. `/vibe-recall:vitals` reports it as `deps present NO`.
 - **No public or open-source code search.** The index only ever walks the
   configured estate root. It has no notion of anyone's code but the estate owner's.
+- **Repos that are only on GitHub are listed, not searched.** With `githubAccounts` set,
+  `index` adds a card for each repo it finds there with no local clone. That card holds a
+  name and a url, so no sweep or banner ever returns it. Clone the repo and index again to
+  search it.
 - **No comparative briefs across multiple hits.** `/vibe-recall:brief` verifies one
   named repo at a time; there is no ranked side-by-side writeup across several
   candidates in one pass.

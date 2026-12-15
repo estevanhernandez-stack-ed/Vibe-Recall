@@ -34,7 +34,7 @@ Tenant walls are refusals. You set them yourself on first use, nothing ships pre
 
 Cards and config live in one data folder, never inside an indexed repo: `cards.json` and `config.json` under the plugin data folder (`${CLAUDE_PLUGIN_DATA}`). A sweep records hit counts there, and a deepen adds feature notes with file paths and line ranges. Details of the lookup order are in the repository README.
 
-If you list GitHub accounts in your config, `index` runs `gh repo list` for each account to find repos that are not cloned locally. Those repos get a card with a name and a url only. Without accounts, it makes no such call, and nothing else in the engine uses the network.
+If you list GitHub accounts in your config, `index` runs `gh repo list` for each account to find repos that are not cloned locally. Those repos get a card with a name and a url only, so a sweep never returns them: clone a repo and index it to make it searchable. Without accounts, it makes no such call, and nothing else in the engine uses the network.
 
 ## Install
 
