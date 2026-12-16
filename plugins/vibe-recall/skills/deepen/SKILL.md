@@ -24,6 +24,10 @@ top entry. If the user named a repo directly, use that instead -- it does not ha
 the top of the queue, but say so if it isn't on the queue at all (already `deep`, or not
 indexed).
 
+The queue also lists repos that are only on GitHub (`depth: "shallow-remote"`, `path: null`
+on the card). There is no source here to read for those. Skip to the next entry, or offer to
+clone the repo and run `/vibe-recall:index` first. Never write a deep card for one.
+
 ## 2. Read the repo, for real
 
 Open the repo's actual source with the Read tool -- entrypoints, the files behind its

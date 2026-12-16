@@ -72,8 +72,12 @@ plainly:
   no code evidence") -- a lead, not proven prior art.
 - a `DIVERGED` flag -- two clones of the same remote disagree; name both and say which copy
   needs resolving before anyone trusts it.
-- a `shallow-remote` hit -- not on this machine; carries only what the GitHub API showed
-  when `:index` last ran.
+
+Repos that `:index` knows only from a GitHub account listing (`shallow-remote` cards) are
+never in the results, hit or no hit. Their cards hold a name and a url, and the ranking
+reads symbols, entrypoints, dependencies and README lines, which they do not have. When the
+config lists `githubAccounts`, say once that a sweep covers the repos on this machine only;
+a repo that is only on GitHub has to be cloned and indexed first.
 
 ## 5. Hand off
 

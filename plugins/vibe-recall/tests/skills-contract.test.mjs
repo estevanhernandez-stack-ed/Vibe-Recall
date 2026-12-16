@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { remoteOnly } from '../engine/remote.mjs';
+import { buildShallowCard } from '../engine/cards.mjs';
+import { rank } from '../engine/match.mjs';
 
 // Structural checks on the skills/commands layer -- the only mechanical
 // check this layer gets, so it carries more weight than usual. It cannot
@@ -184,4 +187,50 @@ test('the guide documents the ladder as built: explicit folder, plugin data, CLA
   // The read fallback and what to do when it fires.
   expect(guide).toMatch(/earlier\s+version/i);
   expect(guide).toMatch(/index read from/);
+});
+
+// The brief and sweep skills used to say a remote-only card carries README
+// text, a language breakdown and a file tree. It never did. This pins the
+// claim to the engine: if remote.mjs ever fetches more, or match.mjs ever
+// ranks by name, the first two tests fail and the prose has to change too.
+const remoteCard = () => {
+  const listing = JSON.stringify([
+    { name: 'stripe-checkout', url: 'https://github.com/someone/stripe-checkout' }
+  ]);
+  const [record] = remoteOnly({ githubAccounts: ['someone'], walls: [] }, [], () => listing);
+  return buildShallowCard(record);
+};
+
+test('a remote-only card holds a name and a url and no content', () => {
+  const card = remoteCard();
+  expect(card.depth).toBe('shallow-remote');
+  expect(card.repo).toBe('stripe-checkout');
+  expect(card.remote).toBe('https://github.com/someone/stripe-checkout');
+  for (const field of ['symbols', 'entrypoints', 'deps', 'claims', 'gotchas']) {
+    expect(card[field]).toEqual([]);
+  }
+});
+
+test('a remote-only card is never a sweep hit, even on its own name', () => {
+  for (const query of ['stripe checkout', 'stripe-checkout', 'someone']) {
+    expect(rank([remoteCard()], query)).toEqual([]);
+  }
+});
+
+test('the skills describe a remote-only card as a name and a url', () => {
+  for (const s of SKILLS) {
+    expect(skillBody(s)).not.toMatch(/GitHub\s+API|language\s+breakdown|top-level\s+tree/i);
+  }
+  expect(skillBody('brief')).toMatch(/holds the repo's name and its url\s+and nothing else/);
+  expect(skillBody('sweep')).toMatch(/hold a name and a url/);
+  expect(skillBody('deepen')).toMatch(/Never write a deep card for one/);
+});
+
+// Each upgrading user runs setup a second time, so it must start from the
+// config 0.1.4 wrote: a tenant wall forgotten there is a tenant indexed.
+test('setup starts from an earlier config and keeps its walls', () => {
+  const setup = skillBody('first-run-setup');
+  expect(setup).toMatch(/config an earlier version left behind/);
+  expect(setup).toMatch(/Name every wall in it/);
+  expect(setup).toMatch(/do not read the `~\/\.claude` file/);
 });
